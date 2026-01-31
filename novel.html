@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Engineer Career Quest v7 - Fixed</title>
+    <style>
+        :root { --primary: #00d4ff; --bg: #0d0d0d; --text: #e0e0e0; --accent: #ff0055; --success: #28a745; }
+        body { margin: 0; background: #000; font-family: 'Consolas', 'Courier New', monospace; overflow: hidden; color: var(--text); }
+        
+        #game-outer { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; background: #1a1a1a; }
+        #game-container { position: relative; width: 800px; height: 600px; background: #000; border: 2px solid #333; overflow: hidden; }
+        
+        /* 演出アニメーション */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, 1px) rotate(0deg); }
+        }
+        .shake { animation: shake 0.3s; }
+
+        @keyframes statUpPop {
+            0% { opacity: 0; transform: translateY(0); }
+            20% { opacity: 1; transform: translateY(-20px); }
+            80% { opacity: 1; transform: translateY(-20px); }
+            100% { opacity: 0; transform: translateY(-40px); }
+        }
+        .stat-popup { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); color: var(--primary); font-size: 32px; font-weight: bold; pointer-events: none; z-index: 100; animation: statUpPop 1.5s forwards; text-shadow: 0 0 10px rgba(0,212,255,0.8); }
+
+        #background { width: 100%; height: 100%; background-size: cover; background-position: center; transition: 1s; filter: brightness(0.4); }
+
+        #status-hud { 
+            position: absolute; top: 0; width: 100%; background: rgba(0,0,0,0.8); 
+            display: flex; justify-content: space-around; padding: 12px 0; font-size: 14px; border-bottom: 1px solid var(--primary); z-index: 30;
+        }
+        .stat-item { color: var(--primary); transition: 0.3s; }
+        .stat-flash { color: #fff; text-shadow: 0 0 10px var(--primary); transform: scale(1.2); }
+
+        /* ゲームクリア・オーバーレイ */
+        #clear-screen { 
+            position: absolute; inset: 0; background: rgba(0,0,0,0.9); display: none; 
+            flex-direction: column; align-items: center; justify-content: center; z-index: 200; border: 4px double var(--primary);
+            animation: fadeIn 1s;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        #clear-screen h1 { color: var(--primary); font-size: 60px; margin: 0; text-shadow: 0 0 20px var(--primary); }
+        #clear-screen p { font-size: 20px; margin-top: 20px; }
+
+        #message-window { 
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); width: 90%; height: 150px; 
+            background: rgba(10, 10, 15, 0.95); border: 1px solid var(--primary); border-radius: 4px; padding: 25px; box-sizing: border-box; cursor: pointer; z-index: 10; 
+        }
+        #name-box { position: absolute; top: -12px; left: 20px; background: var(--primary); color: #000; padding: 2px 15px; font-size: 14px; font-weight: bold; }
+        #text-content { font-size: 18px; line-height: 1.8; }
+
+        #choice-container { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); width: 70%; display: none; flex-direction: column; gap: 12px; z-index: 20; }
+        .choice-button { background: rgba(0,0,0,0.9); border: 1px solid var(--primary); color: var(--primary); padding: 15px; border-radius: 2px; cursor: pointer; text-align: center; transition: 0.2s; }
+        .choice-button:hover { background: var(--primary); color: #000; }
+
+        #menu { position: absolute; top: 50px; right: 10px; z-index: 40; display: flex; gap: 5px; }
+        .menu-btn { background: #333; color: #fff; border: 1px solid #666; font-size: 10px; cursor: pointer; padding: 2px 8px; }
+    </style>
+</head>
+<body>
+
+<div id="game-outer">
+    <div id="game-container">
+        <div id="status-hud">
+            <div id="hud-tech" class="stat-item">TECH: <span id="stat-tech">0</span></div>
+            <div id="hud-comm" class="stat-item">COMM: <span id="stat-comm">0</span></div>
+            <div id="hud-mental" class="stat-item">MENTAL: <span id="stat-mental">0</span></div>
+        </div>
+        
+        <div id="clear-screen">
+            <h1>🎉 GAME CLEAR 🎉</h1>
+            <p>最高の職場への入社、おめでとうございます！</p>
+            <button class="choice-button" onclick="location.reload()" style="margin-top:30px; width: 200px;">タイトルに戻る</button>
+        </div>
+
+        <div id="menu">
+            <button class="menu-btn" onclick="game.save()">SAVE</button>
+            <button class="menu-btn" onclick="game.load()">LOAD</button>
+        </div>
+        <div id="background"></div>
+        <div id="choice-container"></div>
+        <div id="message-window" onclick="game.next()">
+            <div id="name-box"></div>
+            <div id="text-content"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const story = {
+        start: {
+            name: "主人公",
+            text: "「そろそろ今の現場も潮時か…。転職活動を始める前に、まずは自分の市場価値を高める準備をしよう」",
+            bg: "https://images.unsplash.com/photo-1510915228340-29c85a43dcfe?w=800",
+            choices: [
+                { text: "ひたすら競プロでアルゴリズム力強化", next: "episode_kyopro", effect: { tech: 20, mental: -5 } },
+                { text: "技術ブログのアウトプットを増やす", next: "episode_blog", effect: { comm: 20, tech: 5 } }
+            ]
+        },
+        episode_kyopro: {
+            name: "主人公",
+            text: "週末、AtCoderに没頭した。他人の天才的なコードに絶望しつつも、計算量への意識が極限まで高まった！",
+            next: "scout_mail_check"
+        },
+        episode_blog: {
+            name: "主人公",
+            text: "Zennに記事を投稿した。微塵もバズらなかったが、複雑な仕様を誰にでもわかる言葉で説明するスキルが磨かれた。",
+            next: "scout_mail_check"
+        },
+        scout_mail_check: {
+            name: "主人公",
+            text: "さて、スカウトメールの返信をするか。中には『ぜひ面談を！』という熱烈な（定型文）メッセージも混ざっている。",
+            next: "agent_meet"
+        },
+        agent_meet: {
+            name: "変なエージェント",
+            text: "「あなたのキャリアなら年収1000万は余裕です！ さっそく、こちらの『レガシー銀行システム保守（夜勤あり）』を受けませんか？」",
+            bg: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=800",
+            choices: [
+                { text: "丁重にお断りする", next: "interview_prep", effect: { mental: 5, comm: 5 } },
+                { text: "話半分に聞いて適当に流す", next: "agent_disaster", effect: { mental: -10 } }
+            ]
+        },
+        agent_disaster: {
+            name: "主人公",
+            text: "無理やり勧められた案件の募集要項を見たら、必須スキルに『Struts 1.x』と書いてあった。危ない、死ぬところだった……。",
+            shake: true,
+            next: "interview_prep"
+        },
+        interview_prep: {
+            name: "主人公",
+            text: "ついに本命『最高株式会社』の最終面接だ。ここの技術テストを突破できるかどうかが全ての鍵を握る……！",
+            bg: "https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=800",
+            next: "interview_judge"
+        },
+        interview_judge: {
+            onEnter: (g) => {
+                if (g.stats.tech >= 20) g.jump("interview_success");
+                else g.jump("interview_fail");
+            }
+        },
+        interview_success: {
+            name: "面接官",
+            text: "「素晴らしい。ライブコーディングでのエッジケースへの配慮、感服しました。ぜひ一緒に働きましょう！」",
+            next: "resign_crisis"
+        },
+        interview_fail: {
+            name: "面接官",
+            text: "「うーん、基本的な構文で少し詰まっていましたね……。今回はご縁がなかったということで」",
+            shake: true,
+            next: "game_over"
+        },
+        resign_crisis: {
+            name: "ブラック上司",
+            text: "「退職だぁ？ 恩知らずな！ お前が抜けたらこのプロジェクトは空中分解だぞ！ 損害が出たら責任取れるのか！？」",
+            bg: "https://images.unsplash.com/photo-1552581234-26160f608093?w=800",
+            shake: true,
+            choices: [
+                { text: "毅然と法律と権利を主張する", next: "resign_judge", effect: { comm: 15 } },
+                { text: "一切の連絡を絶ち、事務的に進める", next: "resign_judge", effect: { mental: 15 } }
+            ]
+        },
+        resign_judge: {
+            onEnter: (g) => {
+                if (g.stats.comm + g.stats.mental >= 30) g.jump("happy_end");
+                else g.jump("resign_fail");
+            }
+        },
+        resign_fail: {
+            name: "主人公",
+            text: "上司の怒号と「お前は他所じゃ通用しない」という呪いの言葉に負け、退職届を下げてしまった……。",
+            shake: true,
+            next: "game_over"
+        },
+        happy_end: {
+            isClear: true,
+            name: "主人公",
+            text: "泥沼の交渉を乗り越え、ついに最高の職場に入社した！ 11時出社、フルリモート、椅子はアーロンチェア。俺の本当のキャリアはここからだ！",
+            bg: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=800"
+        },
+        game_over: {
+            name: "システム",
+            text: "―― 転職活動失敗。明日も朝8時の満員電車が君を待っている。 [RETRY?]",
+            next: "start"
+        }
+    };
+
+    class GameEngine {
+        constructor(story) {
+            this.story = story;
+            this.stats = { tech: 0, comm: 0, mental: 0 };
+            this.currentScene = 'start';
+            this.isTyping = false;
+            this.typingTimer = null; // タイマー管理用
+            this.render();
+        }
+
+        render() {
+            const scene = this.story[this.currentScene];
+            if (scene.onEnter) { scene.onEnter(this); return; }
+
+            if (scene.shake) {
+                const el = document.getElementById('game-container');
+                el.classList.add('shake');
+                setTimeout(() => el.classList.remove('shake'), 500);
+            }
+
+            document.getElementById('name-box').innerText = scene.name || "";
+            this.typeText(scene.text || "");
+            
+            if (scene.bg) {
+                document.getElementById('background').style.backgroundImage = `url('${scene.bg}')`;
+            }
+
+            const choiceContainer = document.getElementById('choice-container');
+            if (scene.choices) {
+                choiceContainer.style.display = 'flex';
+                choiceContainer.innerHTML = '';
+                scene.choices.forEach(c => {
+                    const btn = document.createElement('div');
+                    btn.className = 'choice-button';
+                    btn.innerText = c.text;
+                    btn.onclick = (e) => {
+                        e.stopPropagation(); // 重複クリック防止
+                        this.applyEffect(c.effect);
+                        this.jump(c.next);
+                    };
+                    choiceContainer.appendChild(btn);
+                });
+                document.getElementById('message-window').style.pointerEvents = 'none';
+            } else {
+                choiceContainer.style.display = 'none';
+                document.getElementById('message-window').style.pointerEvents = 'auto';
+            }
+            this.syncStats();
+        }
+
+        applyEffect(effect) {
+            if (!effect) return;
+            let messages = [];
+            for (let key in effect) {
+                const val = effect[key];
+                this.stats[key] += val;
+                const sign = val >= 0 ? "+" : "";
+                messages.push(`${key.toUpperCase()} ${sign}${val}`);
+                const hudEl = document.getElementById(`hud-${key}`);
+                hudEl.classList.add('stat-flash');
+                setTimeout(() => hudEl.classList.remove('stat-flash'), 600);
+            }
+            this.showStatPopup(messages.join(" / "));
+        }
+
+        showStatPopup(text) {
+            const popup = document.createElement('div');
+            popup.className = 'stat-popup';
+            popup.innerText = text;
+            document.getElementById('game-container').appendChild(popup);
+            setTimeout(() => popup.remove(), 1500);
+        }
+
+        typeText(text) {
+            // 重要：新しいタイピングを始める前に、必ず古いタイマーをクリアする
+            if (this.typingTimer) clearInterval(this.typingTimer);
+            
+            this.isTyping = true;
+            let i = 0;
+            const el = document.getElementById('text-content');
+            el.innerText = "";
+            
+            this.typingTimer = setInterval(() => {
+                if (!this.isTyping) { 
+                    clearInterval(this.typingTimer); 
+                    return; 
+                }
+                el.innerText += text[i];
+                i++;
+                if (i >= text.length) {
+                    clearInterval(this.typingTimer);
+                    this.isTyping = false;
+                }
+            }, 30);
+        }
+
+        syncStats() {
+            document.getElementById('stat-tech').innerText = this.stats.tech;
+            document.getElementById('stat-comm').innerText = this.stats.comm;
+            document.getElementById('stat-mental').innerText = this.stats.mental;
+        }
+
+        jump(key) { this.currentScene = key; this.render(); }
+        
+        next() {
+            if (this.isTyping) {
+                this.isTyping = false;
+                clearInterval(this.typingTimer);
+                document.getElementById('text-content').innerText = this.story[this.currentScene].text;
+                return;
+            }
+
+            const scene = this.story[this.currentScene];
+
+            // クリア判定
+            if (scene.isClear) {
+                document.getElementById('clear-screen').style.display = 'flex';
+                return;
+            }
+
+            if (scene.next) this.jump(scene.next);
+        }
+
+        save() {
+            localStorage.setItem('eng_game_v7', JSON.stringify({ scene: this.currentScene, stats: this.stats }));
+            alert("セーブしました。デバッグはお任せください！");
+        }
+
+        load() {
+            const data = JSON.parse(localStorage.getItem('eng_game_v7'));
+            if (data) {
+                this.currentScene = data.scene;
+                this.stats = data.stats;
+                this.render();
+            } else { alert("データが見つかりません。"); }
+        }
+    }
+
+    const game = new GameEngine(story);
+</script>
+
+</body>
+</html>
